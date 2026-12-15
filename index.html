@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12月灯具（Lighting）专属寻品表</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 -apple-system,"PingFang SC",Microsoft YaHei,sans-serif;background:#f6f7f9;color:#222}
+.wrap{max-width:1100px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:8px 0 12px}
+.tips{background:#fff;border-radius:8px;padding:10px 12px;color:#555;font-size:13px;margin-bottom:12px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;padding:10px;border-radius:8px;margin-bottom:10px}
+select,button{padding:6px 10px;border:1px solid #ddd;border-radius:6px;background:#fff;cursor:pointer}
+.status,.count{color:#888;font-size:13px;margin:6px 0}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.card{background:#fff;border:1px solid #eee;border-radius:8px;padding:12px}
+.card.has-inv{border-left:4px solid #1677ff}
+.tag{display:inline-block;font-size:12px;padding:1px 6px;border-radius:4px;background:#f0f0f0;margin-right:4px}
+.tag.inv{background:#e6f4ff;color:#1677ff}
+.price{color:#e4393c;font-weight:600}
+.row{margin:4px 0}
+.btn-inv{margin-top:6px;background:#1677ff;color:#fff;border:none;padding:5px 10px;border-radius:6px;cursor:pointer}
+.btn-inv.none{background:#ccc;cursor:not-allowed}
+.pager{display:flex;gap:10px;justify-content:center;align-items:center;margin:16px 0}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#333;color:#fff;padding:8px 16px;border-radius:6px;opacity:0;transition:.2s;pointer-events:none}
+.toast.show{opacity:1}
+a{color:#1677ff;text-decoration:none}
+@media(max-width:600px){.filters{flex-direction:column;align-items:stretch}.list{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>12月灯具（Lighting）专属寻品表</h1>
+  <div class="tips">
+    <div>① 邀请码已置顶展示：有邀请码的商品优先排在前面，点击“复制邀请码”即可直接跟卖。</div>
+    <div>② 全中文清晰选品：商品名称、规格、站点均已转换为中文。</div>
+    <div>③ 暂无邀请码商品：可先点击链接查看原品与货源核价。</div>
+  </div>
+  <div class="filters">
+    <select id="fSite"><option value="">全部站点（中文）</option></select>
+    <select id="fCat"><option value="">全部灯具类目</option></select>
+    <select id="fPri">
+      <option value="">全部销售优先级</option>
+      <option value="第一档优先级">第一档优先级</option>
+      <option value="第二档优先级">第二档优先级</option>
+      <option value="第三档优先级">第三档优先级</option>
+    </select>
+    <select id="fSort">
+      <option value="inv">默认排序（邀请码优先）</option>
+      <option value="asc">目标价从低到高</option>
+      <option value="desc">目标价从高到低</option>
+    </select>
+    <label><input type="checkbox" id="fOnlyInv"> 仅看有邀请码（可一键跟卖）</label>
+    <button id="reset">重置筛选</button>
+  </div>
+  <div id="status" class="status">正在加载寻品池数据...</div>
+  <div id="count" class="count"></div>
+  <div id="list" class="list"></div>
+  <div class="pager">
+    <button id="prev">上一页</button>
+    <span id="pageInfo">1 / 1</span>
+    <button id="next">下一页</button>
+  </div>
+</div>
+<div id="toast" class="toast">已复制到剪贴板</div>
+
+<script>
+const USE_SHEET = true;
+const SHEET_ID  = '1WgFmulliY_4CnHJu2lrON5dZDE8KOUjZK1NPG8BkDIo';
+const GID       = 0;
+const PAGE_SIZE = 12;
+let DATA = [], page = 1;
+
+const $ = s => document.querySelector(s);
+
+const DEMO = [
+  {name:"RGB LED灯带 5米", spec:"5M/300LED", site:"Shopee SG", cat:"LED灯带", pri:"第一档优先级", price:39, inv:"INV1001", link1688:"https://example.com/a"},
+  {name:"太阳能庭院灯", spec:"IP65 20W", site:"Shopee MY", cat:"太阳能灯", pri:"第二档优先级", price:55, inv:"", link1688:"https://example.com/b"},
+  {name:"投影氛围灯", spec:"USB 360°", site:"Shopee TH", cat:"投影灯", pri:"第一档优先级", price:29, inv:"INV1002", link1688:"https://example.com/c"}
+];
+
+async function loadSheet(){
+  if(!USE_SHEET){ DATA = DEMO; return; }
+  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&headers=1&gid=${GID}`;
+  const txt = await (await fetch(url)).text();
+  const json = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}')+1));
+  if(json.status === 'error') throw new Error(json.errors[0].detailed_message);
+  const cols = json.table.cols.map(c => (c.label||c.id||'').trim());
+  DATA = json.table.rows.map(r => {
+    const o = {};
+    cols.forEach((k,i)=> o[k] = r.c[i] ? (r.c[i].v ?? r.c[i].f ?? '') : '');
+    return {
+      name:o['商品名称']||'', spec:o['规格']||'', site:o['站点']||'',
+      cat:o['类目']||'', pri:o['优先级']||'', price:Number(o['目标价'])||0,
+      inv:(o['邀请码']||'').trim(), link1688:o['原品链接']||''
+    };
+  }).filter(x=>x.name);
+}
+
+const uniq = k => [...new Set(DATA.map(d=>d[k]).filter(Boolean))];
+function initSelects(){
+  uniq('site').forEach(v=>$('#fSite').add(new Option(v,v)));
+  uniq('cat').forEach(v=>$('#fCat').add(new Option(v,v)));
+}
+
+function getFiltered(){
+  const site=$('#fSite').value, cat=$('#fCat').value, pri=$('#fPri').value;
+  const onlyInv=$('#fOnlyInv').checked, sort=$('#fSort').value;
+  let arr = DATA.filter(d=>
+    (!site||d.site===site)&&(!cat||d.cat===cat)&&(!pri||d.pri===pri)&&(!onlyInv||d.inv)
+  );
+  if(sort==='asc') arr.sort((a,b)=>a.price-b.price);
+  else if(sort==='desc') arr.sort((a,b)=>b.price-a.price);
+  else arr.sort((a,b)=>(!!b.inv-!!a.inv));
+  return arr;
+}
+
+function toast(){const t=$('#toast');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1200);}
+function copy(code){
+  if(navigator.clipboard) navigator.clipboard.writeText(code).then(toast);
+  else{const ta=document.createElement('textarea');ta.value=code;document.body.append(ta);ta.select();document.execCommand('copy');ta.remove();toast();}
+}
+
+function render(){
+  const arr=getFiltered();
+  const total=Math.max(1,Math.ceil(arr.length/PAGE_SIZE));
+  if(page>total) page=total;
+  $('#count').textContent=`共匹配 ${arr.length} 款灯具商品`;
+  $('#pageInfo').textContent=`${page} / ${total}`;
+  const slice=arr.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);
+  $('#list').innerHTML = slice.map(d=>`
+    <div class="card ${d.inv?'has-inv':''}">
+      <div class="row"><b>${d.name}</b></div>
+      <div class="row"><span class="tag">${d.site}</span><span class="tag">${d.cat}</span><span class="tag">${d.pri}</span></div>
+      <div class="row">规格：${d.spec||'-'}</div>
+      <div class="row">目标价：<span class="price">¥${d.price}</span></div>
+      <div class="row">原品：<a href="${d.link1688}" target="_blank" rel="noopener">查看原品</a></div>
+      ${d.inv?`<div class="row"><span class="tag inv">邀请码 ${d.inv}</span></div>
+      <button class="btn-inv" onclick="copy('${d.inv}')">复制邀请码</button>`
+      :`<button class="btn-inv none" disabled>暂无邀请码</button>`}
+    </div>`).join('');
+  $('#status').style.display='none';
+}
+
+['#fSite','#fCat','#fPri','#fSort','#fOnlyInv'].forEach(s=>$(s).addEventListener('change',()=>{page=1;render()}));
+$('#reset').onclick=()=>{['#fSite','#fCat','#fPri'].forEach(s=>$(s).value='');$('#fOnlyInv').checked=false;$('#fSort').value='inv';page=1;render()};
+$('#prev').onclick=()=>{if(page>1){page--;render()}};
+$('#next').onclick=()=>{const t=Math.max(1,Math.ceil(getFiltered().length/PAGE_SIZE));if(page<t){page++;render()}};
+
+loadSheet().then(()=>{initSelects();render()}).catch(e=>{
+  $('#status').textContent='表格加载失败：'+e.message+'（请确认表已设为“知道链接的任何人可查看”，且表头为 商品名称/规格/站点/类目/优先级/目标价/邀请码/原品链接）';
+});
+</script>
+</body>
+</html>
