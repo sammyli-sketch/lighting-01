@@ -66,12 +66,13 @@ a{color:#1677ff;text-decoration:none}
 <div id="toast" class="toast">已复制到剪贴板</div>
 
 <script>
-const USE_SHEET = true;
-const SHEET_ID  = '1WgFmulliY_4CnHJu2lrON5dZDE8KOUjZK1NPG8BkDIo';
-const GID       = 0;
+/* ===== 配置区 ===== */
+const USE_CSV = true;   // true=读Google发布CSV；false=用下方DEMO示例
+const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSnoglmMBog1Y38CHGGLMoXzyoObz3pWFGkIrmWVNyB4mOBYB4IgMtebMLCimfjbnsdF3KRmcdhRI4q/pub?gid=0&single=true&output=csv';
 const PAGE_SIZE = 12;
-let DATA = [], page = 1;
+/* ================= */
 
+let DATA = [], page = 1;
 const $ = s => document.querySelector(s);
 
 const DEMO = [
@@ -80,22 +81,46 @@ const DEMO = [
   {name:"投影氛围灯", spec:"USB 360°", site:"Shopee TH", cat:"投影灯", pri:"第一档优先级", price:29, inv:"INV1002", link1688:"https://example.com/c"}
 ];
 
+/* 简易 CSV 解析（支持引号、逗号、换行） */
+function parseCSV(text){
+  const rows=[]; let cur=[], val='', q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){val+='"';i++;} else q=false; }
+      else val+=c;
+    }else{
+      if(c==='"') q=true;
+      else if(c===','){ cur.push(val); val=''; }
+      else if(c==='\n'){ cur.push(val); rows.push(cur); cur=[]; val=''; }
+      else if(c==='\r'){ }
+      else val+=c;
+    }
+  }
+  if(val!==''||cur.length){ cur.push(val); rows.push(cur); }
+  return rows.filter(r=>r.some(x=>x.trim()!==''));
+}
+
 async function loadSheet(){
-  if(!USE_SHEET){ DATA = DEMO; return; }
-  const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&headers=1&gid=${GID}`;
-  const txt = await (await fetch(url)).text();
-  const json = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}')+1));
-  if(json.status === 'error') throw new Error(json.errors[0].detailed_message);
-  const cols = json.table.cols.map(c => (c.label||c.id||'').trim());
-  DATA = json.table.rows.map(r => {
-    const o = {};
-    cols.forEach((k,i)=> o[k] = r.c[i] ? (r.c[i].v ?? r.c[i].f ?? '') : '');
-    return {
-      name:o['商品名称']||'', spec:o['规格']||'', site:o['站点']||'',
-      cat:o['类目']||'', pri:o['优先级']||'', price:Number(o['目标价'])||0,
-      inv:(o['邀请码']||'').trim(), link1688:o['原品链接']||''
-    };
-  }).filter(x=>x.name);
+  if(!USE_CSV){ DATA = DEMO; return; }
+  const res = await fetch(CSV_URL, {cache:'no-store'});
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  const txt = await res.text();
+  const rows = parseCSV(txt);
+  if(!rows.length) throw new Error('CSV 为空');
+  const head = rows[0].map(h=>h.replace(/^\uFEFF/,'').trim()); // 去BOM
+  const idx = n => head.indexOf(n);
+  DATA = rows.slice(1).map(r=>({
+    name:  (r[idx('商品名称')]||'').trim(),
+    spec:  (r[idx('规格')]||'').trim(),
+    site:  (r[idx('站点')]||'').trim(),
+    cat:   (r[idx('类目')]||'').trim(),
+    pri:   (r[idx('优先级')]||'').trim(),
+    price: Number(r[idx('目标价')])||0,
+    inv:   (r[idx('邀请码')]||'').trim(),
+    link1688: (r[idx('原品链接')]||'').trim()
+  })).filter(x=>x.name);
+  if(!DATA.length) throw new Error('读到了行但商品名称全空，检查表头是否为：商品名称,规格,站点,类目,优先级,目标价,邀请码,原品链接');
 }
 
 const uniq = k => [...new Set(DATA.map(d=>d[k]).filter(Boolean))];
@@ -149,7 +174,7 @@ $('#prev').onclick=()=>{if(page>1){page--;render()}};
 $('#next').onclick=()=>{const t=Math.max(1,Math.ceil(getFiltered().length/PAGE_SIZE));if(page<t){page++;render()}};
 
 loadSheet().then(()=>{initSelects();render()}).catch(e=>{
-  $('#status').textContent='表格加载失败：'+e.message+'（请确认表已设为“知道链接的任何人可查看”，且表头为 商品名称/规格/站点/类目/优先级/目标价/邀请码/原品链接）';
+  $('#status').innerHTML='表格加载失败：'+e.message+'<br>请确认：①CSV链接无痕打开是纯文本 ②表头为 商品名称,规格,站点,类目,优先级,目标价,邀请码,原品链接';
 });
 </script>
 </body>
